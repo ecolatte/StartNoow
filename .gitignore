@@ -1,0 +1,76 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/test-results
+/playwright-report
+
+# next.js
+/.next/
+/out/
+.env.local
+  
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# deploy packages
+sme-deploy-*.tar.gz
+sme-source-*.tar.gz
+*.tar
+*.tar.gz
+
+# local database dumps / recovery data
+database/*dump*.sql
+database/**/*.dump
+database/**/*.backup
+database/recovery/*.sql
+
+# runtime logs
+logs/
+*.log
+
+# claude
+.claude/*
+!.claude/skills/
+!.claude/skills/*.md
+claude.json
+sme-deploy.tar.gz
+
+# documentation (local only)
+doc/
+docs/ai-runtime-kernel/
+
+# 独立产品配置与本地上传文件
+.env
+.env.*
+!.env.example
+public/uploads/

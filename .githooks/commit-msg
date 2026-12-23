@@ -1,0 +1,177 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const messagePath = process.argv[2];
+
+if (!messagePath) {
+  process.exit(0);
+}
+
+function getRepoRoot() {
+  try {
+    return execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      encoding: 'utf8',
+    }).trim();
+  } catch {
+    return process.cwd();
+  }
+}
+
+function readMessage(filePath) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const normalized = raw.replace(/\r\n/g, '\n');
+  return { eol, lines: normalized.split('\n') };
+}
+
+function writeMessage(filePath, lines, eol) {
+  fs.writeFileSync(filePath, lines.join(eol), 'utf8');
+}
+
+function isBlank(line) {
+  return /^\s*$/.test(line);
+}
+
+function isComment(line) {
+  return /^\s*#/.test(line);
+}
+
+function hasHan(text) {
+  return /\p{Script=Han}/u.test(text);
+}
+
+function firstContentLine(lines) {
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!isBlank(lines[index]) && !isComment(lines[index])) {
+      return { index, text: lines[index] };
+    }
+  }
+  return null;
+}
+
+function stagedFiles(repoRoot) {
+  try {
+    const output = execFileSync(
+      'git',
+      ['diff', '--cached', '--name-only', '--diff-filter=ACMRTD'],
+      { cwd: repoRoot, encoding: 'utf8' }
+    );
+    return output.split('\n').map((line) => line.trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function classifyFiles(files) {
+  const kinds = new Set();
+
+  for (const file of files) {
+    const normalized = file.replace(/\\/g, '/');
+    const name = path.posix.basename(normalized);
+
+    if (
+      normalized.startsWith('docs/') ||
+      normalized.startsWith('doc/') ||
+      /\.(md|mdx|markdown)$/i.test(name)
+    ) {
+      kinds.add('docs');
+    }
+
+    if (
+      normalized.startsWith('src/app/') ||
+      normalized.startsWith('src/components/') ||
+      normalized.startsWith('src/hooks/') ||
+      normalized.startsWith('src/contexts/') ||
+      normalized.startsWith('src/stores/') ||
+      normalized.startsWith('app/') ||
+      normalized.startsWith('components/') ||
+      normalized.startsWith('pages/') ||
+      normalized.startsWith('public/') ||
+      normalized.startsWith('styles/')
+    ) {
+      kinds.add('ui');
+    }
+
+    if (
+      normalized.startsWith('src/lib/') ||
+      normalized.startsWith('scripts/') ||
+      normalized.startsWith('prisma/') ||
+      normalized.startsWith('migrations/') ||
+      normalized.startsWith('db/')
+    ) {
+      kinds.add('core');
+    }
+
+    if (
+      ['package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb'].includes(name) ||
+      /^tsconfig(\..+)?\.json$/i.test(name) ||
+      /^next\.config\./i.test(name) ||
+      /^eslint\./i.test(name) ||
+      /^prettier\./i.test(name) ||
+      /^\.env(\..+)?$/i.test(name) ||
+      ['.gitignore', '.editorconfig', '.npmrc', '.nvmrc'].includes(name)
+    ) {
+      kinds.add('config');
+    }
+  }
+
+  if (kinds.size === 0) return '代码';
+  if (kinds.size === 1) {
+    const kind = [...kinds][0];
+    return { docs: '文档', ui: '界面', core: '逻辑', config: '配置' }[kind] || '代码';
+  }
+
+  return '功能';
+}
+
+function buildSubject(files) {
+  const category = classifyFiles(files);
+
+  if (category === '文档') return '文档更新';
+  if (category === '界面') return '更新：界面调整';
+  if (category === '逻辑') return '更新：逻辑调整';
+  if (category === '配置') return '更新：配置调整';
+  if (category === '功能') return '更新：功能调整';
+  return '更新：代码调整';
+}
+
+function main() {
+  const repoRoot = getRepoRoot();
+  const { lines, eol } = readMessage(messagePath);
+
+  while (lines.length && isBlank(lines[0])) {
+    lines.shift();
+  }
+
+  const subjectLine = firstContentLine(lines);
+
+  if (subjectLine && hasHan(subjectLine.text)) {
+    return;
+  }
+
+  const subject = buildSubject(stagedFiles(repoRoot));
+
+  if (subjectLine) {
+    lines[subjectLine.index] = subject;
+  } else if (lines.some((line) => !isBlank(line))) {
+    while (lines.length && isBlank(lines[lines.length - 1])) {
+      lines.pop();
+    }
+    if (lines.length) {
+      lines.push('');
+    }
+    lines.push(subject);
+  } else {
+    lines.length = 0;
+    lines.push(subject);
+  }
+
+  writeMessage(messagePath, lines, eol);
+  process.stderr.write(`已自动将提交信息规范为中文：${subject}\n`);
+}
+
+main();

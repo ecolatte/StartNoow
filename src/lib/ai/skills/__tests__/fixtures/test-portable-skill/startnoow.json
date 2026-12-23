@@ -1,0 +1,19 @@
+{
+  "displayName": "Test Portable Skill",
+  "category": "test",
+  "tools": ["createTask"],
+  "modelRole": "reasoning",
+  "mode": "instruction",
+  "ui": {
+    "component": "TestSkillCard",
+    "showInChat": true
+  },
+  "parameters": {
+    "goal": {
+      "type": "string",
+      "required": true,
+      "description": "Test goal"
+    }
+  },
+  "tags": ["test", "portable"]
+}

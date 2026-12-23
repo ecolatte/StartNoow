@@ -1,0 +1,3149 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector]
+}
+
+model User {
+  id                          String                      @id @default(cuid())
+  email                       String                      @unique
+  phone                       String?                     @unique
+  name                        String?
+  avatarUrl                   String?
+  passwordHash                String?
+  // 注册引导状态
+  onboardingCompleted         Boolean                     @default(false)
+  // 超级管理员系统字段
+  systemRole                  SystemRole                  @default(USER)
+  status                      UserStatus                  @default(ACTIVE)
+  bannedAt                    DateTime?
+  bannedReason                String?
+  // 个人订阅计划 (FREE/PRO)
+  plan                        SubscriptionPlan            @default(FREE)
+  planExpiresAt               DateTime? // 订阅过期时间
+  // 用户默认工作空间（跨设备持久化）
+  defaultWorkspaceId          String?
+  defaultWorkspace            Workspace?                  @relation("DefaultWorkspace", fields: [defaultWorkspaceId], references: [id], onDelete: SetNull)
+  createdAt                   DateTime                    @default(now())
+  updatedAt                   DateTime                    @updatedAt
+  documents                   Document[]
+  documentEditingSessions     DocumentEditingSession[]
+  projects                    Project[]
+  tasks                       Task[]
+  transactions                Transaction[]
+  memberships                 WorkspaceMember[]
+  ownedWorkspaces             Workspace[]                 @relation("WorkspaceOwner")
+  preferences                 UserPreference[] // 长期记忆系统
+  docFolders                  DocFolder[] // 个人文档文件夹
+  aiUsageLogs                 AiUsageLog[]
+  aiOperations                AiOperation[] // AI 操作记录（可撤销）
+  notifications               Notification[]
+  sentInvitations             WorkspaceInvitation[]
+  taskAssignments             TaskAssignee[] // 多指派人
+  timeEntries                 TimeEntry[] // 时间追踪
+  taskTemplates               TaskTemplate[] // 创建的任务模板
+  updateComments              ProjectUpdateComment[]
+  projectMemberships          ProjectMember[] // 项目成员关联
+  createdClients              Client[]                    @relation("CreatedClients") // 创建的客户
+  invoices                    Invoice[] // 创建的发票
+  uploadedInvoiceFiles        InvoiceFile[]               @relation("UploadedInvoiceFiles") // 上传的票据文件
+  confirmedInvoiceDrafts      InvoiceDraft[]              @relation("ConfirmedInvoiceDrafts") // 确认的发票草稿
+  invoiceEvents               InvoiceEvent[] // 发票事件审计
+  historicalFinancialData     HistoricalFinancialData[] // 上传的历史财务数据
+  fileObjects                 FileObject[] // 企业资料库原始文件
+  knowledgeSources            KnowledgeSource[] // 企业资料库资料源
+  enterpriseLibraryActivities EnterpriseLibraryActivity[] // 企业资料库活动/审计
+  submittedEnterpriseVerifications WorkspaceEnterpriseVerification[] // 提交的企业认证记录
+  feedbacks                   UserFeedback[]
+  cycleRhythms                UserCycleRhythm[]
+  dailyRhythms                UserDailyRhythm[]
+  cooldownWindows             UserCooldownWindow[]
+  skillDefinitions            SkillDefinition[]            @relation("UserSkillDefinitions")
+
+  @@map("users")
+}
+
+model Workspace {
+  id              String           @id @default(cuid())
+  name            String // 简称，用于显示在侧边栏等位置
+  displayName     String? // 企业/工作室全称
+  taxId           String? // 企业纳税人识别号
+  enterpriseVerificationStatus EnterpriseVerificationStatus @default(UNVERIFIED)
+  enterpriseVerifiedAt         DateTime?
+  logo            String?
+  slug            String           @unique
+  description     String?
+  initialBalance  Float            @default(0)
+  // Agent 角色设置 (Persona Customization)
+  agentSettings   Json? // { financeName: string, projectName: string, legalName: string }
+  // 任务标识符设置
+  taskPrefix      String           @default("TASK") // 任务前缀，如 "TASK", "DEV", "BUG"
+  taskCounter     Int              @default(0) // 任务计数器，用于生成序号
+  projectCounter  Int              @default(0) // 项目计数器，用于生成序号
+  documentCounter Int              @default(0) // 文档计数器，用于生成序号
+  // 超级管理员系统字段
+  wsStatus        WorkspaceStatus  @default(ACTIVE)
+  // 团队订阅计划 (FREE/TEAM/CUSTOM)
+  plan            SubscriptionPlan @default(FREE)
+  planExpiresAt   DateTime? // 订阅过期时间
+  frozenAt        DateTime?
+  frozenReason    String?
+  timezone        String           @default("UTC") // 工作区时区
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  ownerId         String
+
+  documents                   Document[]
+  folders                     Folder[]
+  docFolders                  DocFolder[] // 团队共享的个人文件夹
+  projects                    Project[]
+  tasks                       Task[]
+  transactions                Transaction[]
+  members                     WorkspaceMember[]
+  clients                     Client[]
+  aiUsageLogs                 AiUsageLog[]
+  aiOperations                AiOperation[] // AI 操作记录（可撤销）
+  invitations                 WorkspaceInvitation[]
+  labels                      Label[] // 工作区标签
+  cycles                      Cycle[] // 工作区周期
+  taskTemplates               TaskTemplate[] // 任务模板
+  invoices                    Invoice[] // 发票
+  invoiceFiles                InvoiceFile[] // 发票原始文件
+  invoiceExtractionJobs       InvoiceExtractionJob[] // 发票解析任务
+  invoiceDrafts               InvoiceDraft[] // 发票草稿
+  invoiceEvents               InvoiceEvent[] // 发票事件审计
+  historicalFinancialData     HistoricalFinancialData[] // 历史财务数据
+  fileObjects                 FileObject[] // 企业资料库原始文件
+  knowledgeSources            KnowledgeSource[] // 企业资料库资料源
+  knowledgeChunks             KnowledgeChunk[] // 企业资料库知识切片
+  enterpriseLibraryActivities EnterpriseLibraryActivity[] // 企业资料库活动/审计
+  enterpriseAssetCandidates   EnterpriseAssetCandidate[] // 企业资产候选
+  enterpriseVerifications      WorkspaceEnterpriseVerification[] // 企业认证记录
+  feedbacks                   UserFeedback[]
+  userCycleRhythms            UserCycleRhythm[]
+  projectCycleRhythms         ProjectCycleRhythm[]
+  workspaceCycleRhythms       WorkspaceCycleRhythm[]
+  userDailyRhythms            UserDailyRhythm[]
+  cooldownWindows             UserCooldownWindow[]
+  calendarDays                WorkspaceCalendarDay[]
+  skillDefinitions            SkillDefinition[]
+  owner                       User                        @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  defaultUsers                User[]                      @relation("DefaultWorkspace") // 将此工作空间设为默认的用户
+
+  @@map("workspaces")
+}
+
+model WorkspaceEnterpriseVerification {
+  id               String                       @id @default(cuid())
+  workspaceId      String
+  submittedById    String
+  licenseFileUrl   String
+  licenseFileKey   String?
+  ocrName          String?
+  ocrTaxId         String?
+  ocrRawResponse   Json?
+  status           EnterpriseVerificationStatus @default(VERIFIED)
+  objectionReason  String?
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  submittedBy User      @relation(fields: [submittedById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([submittedById])
+  @@map("workspace_enterprise_verifications")
+}
+
+model WorkspaceMember {
+  id          String    @id @default(cuid())
+  role        UserRole  @default(MEMBER)
+  joinedAt    DateTime  @default(now())
+  userId      String
+  workspaceId String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+  @@map("workspace_members")
+}
+
+model Transaction {
+  id                 String            @id @default(cuid())
+  amount             Decimal           @db.Decimal(12, 2)
+  type               TransactionType
+  status             TransactionStatus @default(PENDING)
+  date               DateTime
+  description        String?
+  counterpart        String?
+  category           String?
+  tags               String[]
+  attachments        String[]
+  isPayroll          Boolean           @default(false)
+  isReimbursement    Boolean           @default(false) // 报销标签
+  // 税务相关字段
+  taxRate            Float             @default(0) // 税率 (例如 0.01 代表 1%)
+  taxAmount          Float             @default(0) // 税额
+  price              Float? // 不含税金额 (amount = price + taxAmount)
+  // 发票和流水关联字段
+  invoiceNo          String? // 发票号码
+  invoiceDate        DateTime? // 开票日期
+  bankRef            String? // 银行流水参考号
+  bankDate           DateTime? // 银行到账日期
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  deletedAt          DateTime?
+  deletedByProjectId String?
+  workspaceId        String
+  projectId          String?
+  createdById        String
+  createdBy          User              @relation(fields: [createdById], references: [id])
+  project            Project?          @relation(fields: [projectId], references: [id])
+  workspace          Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice            Invoice? // 关联的发票 (1:1)
+
+  @@index([workspaceId, date])
+  @@index([workspaceId, type]) // 按类型统计
+  @@index([workspaceId, bankDate]) // 银行流水对账
+  @@index([createdById, workspaceId]) // 用户交易查询
+  @@index([projectId])
+  @@index([invoiceNo])
+  @@index([deletedAt])
+  @@index([deletedByProjectId])
+  @@map("transactions")
+}
+
+model Project {
+  id               String               @id @default(cuid())
+  number           Int? // 可读序号（用于 p{number}），历史数据可能为空
+  name             String
+  identifier       String? // 项目识别码，如 "XMGL", "CPYF"（自动生成，可修改）
+  taskCounter      Int                  @default(0) // 任务计数器，用于生成任务编号
+  isPersonal       Boolean              @default(false) // 是否为个人项目（每个工作区一个，不显示在列表中）
+  summary          String? // 简短描述/摘要
+  description      String?
+  icon             String? // 项目图标 (emoji 或 icon name)
+  status           ProjectStatus        @default(PLANNED)
+  health           ProjectHealth        @default(ON_TRACK) // 项目健康状态
+  color            String? // 项目颜色 (hex 格式，如 #3B82F6)
+  priority         Int                  @default(0) // 优先级排序
+  startDate        DateTime?
+  endDate          DateTime?
+  // 客户信息 (保留旧字段兼容性，新项目使用 clientId)
+  clientName       String? // 客户名称 (如 "Rosa") - 已废弃，使用 client 关联
+  clientContact    String? // 客户联系方式 - 已废弃，使用 client.contacts
+  clientId         String? // 关联客户
+  budget           Decimal?             @db.Decimal(12, 2) // 项目预算
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  deletedAt        DateTime?
+  workspaceId      String // 必填：项目必须绑定到工作空间
+  ownerId          String // 创建者/拥有者
+  documents        Document[]
+  phases           ProjectPhase[] // 项目阶段
+  client           Client?              @relation(fields: [clientId], references: [id])
+  owner            User                 @relation(fields: [ownerId], references: [id])
+  workspace        Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks            Task[]
+  transactions     Transaction[]
+  embedding        ProjectEmbedding?
+  members          ProjectMember[] // 项目成员
+  labels           ProjectLabel[] // 项目标签
+  activities       ProjectActivity[] // 项目活动历史
+  updates          ProjectUpdate[] // 项目更新/周报
+  invoices         Invoice[] // 关联的发票
+  budgetAlerts     BudgetAlert[] // 预算预警
+  cycleRhythms     ProjectCycleRhythm[]
+  fileObjects      FileObject[] // 企业资料库项目关联文件
+  knowledgeSources KnowledgeSource[] // 企业资料库项目关联资料
+
+  @@unique([workspaceId, identifier]) // 同一工作区内识别码唯一
+  @@unique([workspaceId, number]) // 同一工作区内序号唯一
+  @@index([workspaceId])
+  @@index([ownerId])
+  @@index([clientId])
+  @@index([deletedAt])
+  @@map("projects")
+}
+
+// 项目成员关联表
+model ProjectMember {
+  id        String            @id @default(cuid())
+  projectId String
+  userId    String
+  role      ProjectMemberRole @default(MEMBER) // 成员角色
+  createdAt DateTime          @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+// 项目成员角色
+enum ProjectMemberRole {
+  OWNER // 项目所有者（负责人）
+  MEMBER // 普通成员
+  EXTERNAL // 外部成员（协作方）
+  VIEWER // 只读查看者
+}
+
+// 项目标签关联表
+model ProjectLabel {
+  id        String   @id @default(cuid())
+  projectId String
+  labelId   String
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, labelId])
+  @@index([projectId])
+  @@index([labelId])
+  @@map("project_labels")
+}
+
+// 项目活动历史
+model ProjectActivity {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  action    String // CREATED, UPDATED, STATUS_CHANGED, MEMBER_ADDED, MEMBER_REMOVED, PHASE_ADDED, etc.
+  field     String? // 变更的字段名
+  oldValue  String? // 旧值
+  newValue  String? // 新值
+  metadata  Json? // 额外数据
+  createdAt DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("project_activities")
+}
+
+// 项目更新 (Project Updates) - 周报/进展汇报
+model ProjectUpdate {
+  id        String        @id @default(cuid())
+  projectId String
+  authorId  String
+  health    ProjectHealth // 本次更新时的健康状态
+  content   String        @db.Text // Markdown 内容
+  createdAt DateTime      @default(now())
+
+  project  Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  comments ProjectUpdateComment[]
+
+  @@index([projectId])
+  @@index([authorId])
+  @@index([createdAt])
+  @@map("project_updates")
+}
+
+// 项目更新评论
+model ProjectUpdateComment {
+  id        String   @id @default(cuid())
+  updateId  String
+  authorId  String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+  update ProjectUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([updateId])
+  @@index([authorId])
+  @@map("project_update_comments")
+}
+
+// ============================================
+// 项目阶段 (Project Phases) - WBS 支持
+// 注意：阶段(Phase)和里程碑(Milestone)是同一个概念
+// 在用户界面中可以互换使用这两个术语
+// ============================================
+
+model ProjectPhase {
+  id        String    @id @default(cuid())
+  projectId String
+  name      String // 阶段名称，如 "策划阶段", "开发阶段"，也可称为"里程碑"
+  order     Int       @default(0) // 排序索引
+  startDate DateTime?
+  endDate   DateTime?
+  status    String    @default("PLANNED") // PLANNED, IN_PROGRESS, COMPLETED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId])
+  @@index([projectId, order])
+  @@map("project_phases")
+}
+
+// ============================================
+// 文档管理系统 (Document Management)
+// ============================================
+
+model Folder {
+  id          String   @id @default(cuid())
+  name        String
+  parentId    String? // 父文件夹 ID，null 表示根目录
+  workspaceId String
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent    Folder?    @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children  Folder[]   @relation("FolderHierarchy")
+  documents Document[]
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([parentId])
+  @@map("folders")
+}
+
+model Document {
+  id                 String    @id @default(cuid())
+  number             Int? // 可读序号（用于 d{number}），历史数据可能为空
+  title              String
+  content            Json?
+  markdown           String?
+  isPublic           Boolean   @default(false)
+  shareToken         String?   @unique
+  docType            DocType   @default(GENERAL) // 文档类型
+  tags               String[]  @default([]) // 标签
+  folderId           String? // 所属团队文件夹
+  docFolderId        String? // 所属个人文件夹
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+  deletedByProjectId String?
+  workspaceId        String
+  authorId           String
+  projectId          String?
+
+  author         User                    @relation(fields: [authorId], references: [id])
+  folder         Folder?                 @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  docFolder      DocFolder?              @relation(fields: [docFolderId], references: [id], onDelete: SetNull)
+  project        Project?                @relation(fields: [projectId], references: [id])
+  workspace      Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  embeddings     DocumentEmbedding[]
+  editingSession DocumentEditingSession?
+
+  @@unique([workspaceId, number]) // 同一工作区内序号唯一
+  @@index([workspaceId])
+  @@index([workspaceId, projectId]) // 项目文档列表
+  @@index([workspaceId, deletedAt]) // 软删除过滤
+  @@index([authorId])
+  @@index([folderId])
+  @@index([docFolderId])
+  @@index([deletedAt])
+  @@index([deletedByProjectId])
+  @@map("documents")
+}
+
+model DocumentEditingSession {
+  id              String   @id @default(cuid())
+  documentId      String   @unique
+  editorId        String
+  startedAt       DateTime @default(now())
+  lastHeartbeatAt DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  editor   User     @relation(fields: [editorId], references: [id], onDelete: Cascade)
+
+  @@index([editorId])
+  @@index([lastHeartbeatAt])
+  @@map("document_editing_sessions")
+}
+
+// ============================================
+// 个人文档文件夹 (Personal Document Folders)
+// ============================================
+
+model DocFolder {
+  id        String   @id @default(cuid())
+  name      String
+  ownerId   String // 文件夹所有者
+  teamId    String? // 可选：团队共享文件夹
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner     User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  team      Workspace? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  documents Document[]
+
+  @@unique([ownerId, name]) // 同一用户下文件夹名称唯一
+  @@index([ownerId])
+  @@index([teamId])
+  @@map("doc_folders")
+}
+
+model Task {
+  id                       String       @id @default(cuid())
+  number                   Int          @default(0) // 可读序号（保留用于业务逻辑）
+  title                    String
+  description              String?      @db.Text // Markdown 富文本描述
+  status                   TaskStatus   @default(TODO)
+  priority                 TaskPriority @default(NONE)
+  estimate                 Float? // 预估工时（小时）
+  dueDate                  DateTime?
+  startTime                DateTime?
+  endTime                  DateTime?
+  isAllDay                 Boolean      @default(false)
+  reminderTime             DateTime?
+  order                    Int          @default(0)
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+  deletedAt                DateTime?
+  deletedByProjectId       String?
+  workspaceId              String
+  assignedAiEmployeeId     String?
+  targetRepositoryId       String?
+  runtimeProfileOverrideId String?
+  permissionPreset         String?
+  lastRunId                String?
+  executionSummary         String?      @db.Text
+  executionState           String?
+  executionBlockerCode     String?
+  latestOutcomeStatus      String?
+  assigneeId               String?
+  creatorId                String?
+  projectId                String?
+  parentId                 String?
+  phaseId                  String?
+
+  // IRS 因子 (由 AI 分析或手动设置)
+  complexity  Float   @default(1) // C: 复杂度 (1-5)
+  risk        Float   @default(1) // R: 风险系数 (1-5)
+  timeCost    Float   @default(1) // T: 耗时系数 (1-5)
+  isRecurrent Boolean @default(false) // Rec: 是否重复任务
+  loadScore   Float? // 任务负载分数 (自动计算: Load_i)
+
+  assignee   User?          @relation(fields: [assigneeId], references: [id])
+  phase      ProjectPhase?  @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+  project    Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  parent     Task?          @relation("TaskSubtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks   Task[]         @relation("TaskSubtasks")
+  comments   TaskComment[]
+  activities TaskActivity[]
+
+  // 多指派人
+  assignees TaskAssignee[]
+
+  // 时间追踪
+  timeEntries TimeEntry[]
+
+  // 任务关联/依赖
+  blockedBy TaskRelation[] @relation("BlockedTask")
+  blocks    TaskRelation[] @relation("BlockingTask")
+
+  // RAG 向量索引
+  embedding TaskEmbedding?
+
+  @@unique([workspaceId, number]) // 同一工作区内序号唯一
+  @@index([workspaceId, status])
+  @@index([workspaceId]) // 工作区任务列表
+  @@index([workspaceId, deletedAt]) // 软删除过滤
+  @@index([workspaceId, dueDate]) // 按期限排序
+  @@index([workspaceId, executionState])
+  @@index([assignedAiEmployeeId])
+  @@index([assigneeId])
+  @@index([creatorId])
+  @@index([projectId])
+  @@index([parentId])
+  @@index([phaseId])
+  @@index([targetRepositoryId])
+  @@index([lastRunId])
+  @@index([deletedAt])
+  @@index([deletedByProjectId])
+  @@map("tasks")
+}
+
+// 多指派人关联表
+model TaskAssignee {
+  id        String   @id @default(cuid())
+  taskId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@index([taskId])
+  @@index([userId])
+  @@map("task_assignees")
+}
+
+// 时间追踪
+model TimeEntry {
+  id          String    @id @default(cuid())
+  taskId      String
+  userId      String
+  description String?
+  startedAt   DateTime
+  endedAt     DateTime?
+  duration    Int? // 分钟数，endedAt 为空时由前端计算
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId])
+  @@map("time_entries")
+}
+
+// 任务关联/依赖
+model TaskRelation {
+  id             String           @id @default(cuid())
+  blockingTaskId String // 阻塞方（被依赖的任务）
+  blockedTaskId  String // 被阻塞方（依赖其他任务的任务）
+  relationType   TaskRelationType @default(BLOCKS)
+  createdAt      DateTime         @default(now())
+
+  blockingTask Task @relation("BlockingTask", fields: [blockingTaskId], references: [id], onDelete: Cascade)
+  blockedTask  Task @relation("BlockedTask", fields: [blockedTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([blockingTaskId, blockedTaskId])
+  @@index([blockingTaskId])
+  @@index([blockedTaskId])
+  @@map("task_relations")
+}
+
+// 任务关联类型
+enum TaskRelationType {
+  BLOCKS // A blocks B (A 完成后 B 才能开始)
+  RELATES_TO // A relates to B (相关联)
+  DUPLICATES // A duplicates B (重复)
+}
+
+// 任务模板
+model TaskTemplate {
+  id          String  @id @default(cuid())
+  workspaceId String
+  name        String // 模板名称，如 "Bug 报告"、"功能请求"
+  description String? // 模板描述
+  icon        String? // 图标（emoji 或 icon name）
+
+  // 预设字段
+  titleTemplate   String? // 标题模板，如 "[Bug] "
+  bodyTemplate    String?      @db.Text // 描述模板（Markdown）
+  defaultStatus   TaskStatus   @default(TODO)
+  defaultPriority TaskPriority @default(NONE)
+  // 元数据
+  isDefault  Boolean  @default(false) // 是否为默认模板
+  usageCount Int      @default(0) // 使用次数
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  creatorId  String?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator   User?     @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([creatorId])
+  @@map("task_templates")
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+  EXTERNAL // 外部成员（不能创建项目，只能参与被加入的项目）
+}
+
+// 系统角色 (用于超级管理员)
+enum SystemRole {
+  USER // 普通用户
+  SUPER_ADMIN // 超级管理员
+}
+
+// 用户状态
+enum UserStatus {
+  ACTIVE // 正常
+  BANNED // 封禁
+}
+
+// 工作区状态
+enum WorkspaceStatus {
+  ACTIVE // 正常
+  FROZEN // 冻结
+}
+
+enum EnterpriseVerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  DISPUTED
+}
+
+// 订阅计划
+// FREE - 免费版（个人和团队都可用）
+// PRO - 专业版（仅个人，绑定到 User）
+// TEAM - 团队版（绑定到 Workspace）
+// CUSTOM - 定制版（个人或团队，特殊定价）
+enum SubscriptionPlan {
+  FREE // 免费版
+  PRO // 专业版（个人）
+  TEAM // 团队版
+  CUSTOM // 定制版
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionStatus {
+  PENDING // 待处理（手动录入，未开票未收款）
+  INVOICED // 已开票未收款（识别到发票）
+  PAID // 已收款未开票（识别到银行流水但无发票）
+  COMPLETED // 已开票已收款（发票和流水都匹配）
+  CONFIRMED // 已确认（旧状态，保持兼容）
+}
+
+enum TaskStatus {
+  BACKLOG
+  TODO
+  IN_PROGRESS
+  DONE
+  ARCHIVED
+  DELETED // 已删除（软删除）
+}
+
+// 任务优先级 (Linear 风格)
+enum TaskPriority {
+  URGENT // 紧急 - 红色
+  HIGH // 高 - 橙色
+  MEDIUM // 中 - 黄色
+  LOW // 低 - 蓝色
+  NONE // 无 - 灰色
+}
+
+// 周期状态
+enum CycleStatus {
+  PLANNED // 计划中
+  ACTIVE // 进行中
+  COMPLETED // 已完成
+}
+
+enum DailyRhythmZone {
+  OVERLOAD
+  HIGH_PRESSURE
+  HEALTHY
+  RECOVERY
+  UNDER_RHYTHM
+}
+
+enum DailyRhythmContextType {
+  STANDARD_WORKDAY
+  NATURAL_RECOVERY_DAY
+  COOLDOWN
+  SPRINT_WINDOW
+  ANOMALOUS_DATA
+}
+
+enum CooldownStatus {
+  ACTIVE
+  ENDED
+  CANCELED
+}
+
+enum CooldownTriggerType {
+  CONSECUTIVE_OVERLOAD
+  HIGH_PRESSURE_DENSITY
+  HIGH_PRESSURE_AVERAGE
+  RECOVERY_INTRUSION
+}
+
+enum CalendarDayType {
+  WORKDAY
+  WEEKEND
+  HOLIDAY
+  OPTIONAL_REST
+  OPTIONAL_WORKDAY
+}
+
+enum CalendarDaySource {
+  SYSTEM
+  MANUAL
+}
+
+// 项目状态 (Linear 风格)
+enum ProjectStatus {
+  PLANNED // 计划中
+  STARTED // 进行中
+  PAUSED // 暂停
+  COMPLETED // 已完成
+  CANCELED // 已取消
+  BACKLOG // 已延期
+  DELETED // 已删除（软删除）
+}
+
+// 项目健康状态
+enum ProjectHealth {
+  ON_TRACK // 正常
+  AT_RISK // 有风险
+  OFF_TRACK // 偏离
+}
+
+enum DocType {
+  GENERAL // 普通文档
+  CONTRACT // 合同文档
+}
+
+model VerificationCode {
+  id        String   @id @default(uuid())
+  phone     String   @unique
+  code      String
+  expires   DateTime
+  createdAt DateTime @default(now())
+
+  @@map("verification_codes")
+}
+
+model EmailVerificationCode {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  code      String
+  expires   DateTime
+  createdAt DateTime @default(now())
+
+  @@map("email_verification_codes")
+}
+
+// ============================================
+// 长期记忆系统 (Long-term Memory System)
+// ============================================
+
+model UserPreference {
+  id        String   @id @default(cuid())
+  userId    String
+  key       String // e.g., "communication_style", "role", "tech_stack", "preference"
+  value     String // 存储的具体内容
+  category  String   @default("general") // 分类：general, style, preference, fact
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key]) // 每个用户的每个 key 唯一
+  @@index([userId])
+  @@map("user_preferences")
+}
+
+// ============================================
+// 客户管理系统 (CRM - Client Management)
+// ============================================
+
+model Client {
+  id          String  @id @default(cuid())
+  workspaceId String
+  name        String
+  region      String? // 地区，如 "北京", "上海", "California"
+  industry    String? // 行业，如 "科技", "金融", "医疗"
+
+  // 开票信息 (Billing Information)
+  taxId       String? // 纳税人识别号
+  address     String? // 注册地址
+  phone       String? // 公司电话
+  bankName    String? // 开户银行
+  bankAccount String? // 银行账号
+
+  // 创建者信息 (用于权限控制：Member只能编辑自己创建的客户)
+  createdById String?
+  createdBy   User?   @relation("CreatedClients", fields: [createdById], references: [id], onDelete: SetNull)
+
+  // 关联关系
+  contacts  ClientContact[]
+  projects  Project[]
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // 发票关联 (作为销方或购方)
+  invoicesAsSeller Invoice[] @relation("InvoiceSeller")
+  invoicesAsBuyer  Invoice[] @relation("InvoiceBuyer")
+  invoiceDraftsAsSeller InvoiceDraft[] @relation("InvoiceDraftSeller")
+  invoiceDraftsAsBuyer  InvoiceDraft[] @relation("InvoiceDraftBuyer")
+
+  // RAG 向量索引
+  embedding ClientEmbedding?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, name]) // 同一工作区内客户名称唯一
+  @@unique([workspaceId, taxId]) // 同一工作区内税号唯一（用于发票匹配）
+  @@index([workspaceId])
+  @@map("clients")
+}
+
+model ClientContact {
+  id       String @id @default(cuid())
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  name      String // 联系人姓名
+  role      String? // 职位，如 "采购经理", "技术总监"
+  phone     String? // 联系电话
+  email     String? // 邮箱
+  note      String? // 备注
+  isPrimary Boolean @default(false) // 是否为主要联系人
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+// ============================================
+// RAG 向量检索系统 (Vector Search Infrastructure)
+// ============================================
+
+model DocumentEmbedding {
+  id         String                       @id @default(uuid())
+  documentId String
+  document   Document                     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  content    String // 切片后的文本内容
+  embedding  Unsupported("vector(1024)")? // 向量数据 (OpenAI text-embedding-3-small)
+  createdAt  DateTime                     @default(now())
+
+  @@index([documentId])
+  @@map("document_embeddings")
+}
+
+model ProjectEmbedding {
+  id        String                       @id @default(uuid())
+  projectId String                       @unique
+  project   Project                      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  content   String // 项目描述摘要
+  embedding Unsupported("vector(1024)")? // 向量数据
+  createdAt DateTime                     @default(now())
+
+  @@index([projectId])
+  @@map("project_embeddings")
+}
+
+// 任务向量表 - 用于任务/问题记录的语义搜索
+model TaskEmbedding {
+  id        String                       @id @default(uuid())
+  taskId    String                       @unique
+  task      Task                         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  content   String // 任务标题和描述的摘要
+  embedding Unsupported("vector(1024)")? // 向量数据
+  createdAt DateTime                     @default(now())
+
+  @@index([taskId])
+  @@map("task_embeddings")
+}
+
+// 客户向量表 - 用于客户信息的语义搜索
+model ClientEmbedding {
+  id        String                       @id @default(uuid())
+  clientId  String                       @unique
+  client    Client                       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  content   String // 客户名称、行业、地区等摘要
+  embedding Unsupported("vector(1024)")? // 向量数据
+  createdAt DateTime                     @default(now())
+
+  @@index([clientId])
+  @@map("client_embeddings")
+}
+
+// ============================================
+// 企业资料库 (Enterprise Library)
+// StartNoow Memory System 的 Knowledge Layer 基础模块。
+// 资料不等于资产；资料先经过解析、摘要、切片、索引与权限配置，
+// 后续才可能沉淀为 Enterprise Assets Model。
+// ============================================
+
+model FileObject {
+  id          String  @id @default(cuid())
+  workspaceId String
+  projectId   String?
+
+  filename     String
+  originalName String
+  fileExt      String
+  mimeType     String
+  fileSize     Int
+  storageKey   String
+  storageUrl   String?
+
+  checksum String?
+  version  Int     @default(1)
+
+  source FileSource       @default(WEB_UPLOAD)
+  status FileObjectStatus @default(UPLOADED)
+
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace                   Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project                     Project?                    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  uploadedBy                  User                        @relation(fields: [uploadedById], references: [id])
+  knowledgeSource             KnowledgeSource?
+  enterpriseLibraryActivities EnterpriseLibraryActivity[]
+
+  @@index([workspaceId])
+  @@index([projectId])
+  @@index([uploadedById])
+  @@index([status])
+  @@index([fileExt])
+  @@map("file_objects")
+}
+
+model KnowledgeSource {
+  id          String  @id @default(cuid())
+  workspaceId String
+  projectId   String?
+
+  fileObjectId String     @unique
+  fileObject   FileObject @relation(fields: [fileObjectId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?
+
+  sourceType KnowledgeSourceType @default(CUSTOM)
+
+  sensitivityLevel SensitivityLevel @default(INTERNAL)
+
+  allowedAgentTypes String[] @default([])
+  deniedAgentTypes  String[] @default([])
+
+  canUseForExternalResponse Boolean @default(false)
+  requireHumanApproval      Boolean @default(false)
+
+  tags String[] @default([])
+
+  parseStatus   KnowledgeParseStatus   @default(PENDING)
+  summaryStatus KnowledgeSummaryStatus @default(PENDING)
+  indexStatus   KnowledgeIndexStatus   @default(PENDING)
+
+  extractedText String?
+  summary       String?
+
+  tokenCount Int?
+  chunkCount Int  @default(0)
+
+  lastError       String?
+  lastProcessedAt DateTime?
+
+  assetCandidateStatus      String?
+  assetCandidateType        String?
+  extractionMetadata        Json?
+  promotedEnterpriseAssetId String?
+
+  createdById String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace       Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project         Project?                    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy       User                        @relation(fields: [createdById], references: [id])
+  chunks          KnowledgeChunk[]
+  activities      EnterpriseLibraryActivity[]
+  assetCandidates EnterpriseAssetCandidate[]
+
+  @@index([workspaceId])
+  @@index([projectId])
+  @@index([sourceType])
+  @@index([sensitivityLevel])
+  @@index([parseStatus])
+  @@index([summaryStatus])
+  @@index([indexStatus])
+  @@map("knowledge_sources")
+}
+
+model KnowledgeChunk {
+  id          String          @id @default(cuid())
+  workspaceId String
+  sourceId    String
+  source      KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  chunkIndex Int
+
+  content String
+  summary String?
+
+  sectionTitle String?
+  pageNumber   Int?
+  sheetName    String?
+  slideNumber  Int?
+
+  tokenCount Int?
+
+  embeddingStatus EmbeddingStatus @default(PENDING)
+
+  sensitivityLevel SensitivityLevel @default(INTERNAL)
+
+  metadata Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  embedding KnowledgeChunkEmbedding?
+
+  @@unique([sourceId, chunkIndex])
+  @@index([workspaceId])
+  @@index([sourceId])
+  @@index([chunkIndex])
+  @@index([embeddingStatus])
+  @@index([sensitivityLevel])
+  @@map("knowledge_chunks")
+}
+
+model KnowledgeChunkEmbedding {
+  id        String                       @id @default(uuid())
+  chunkId   String                       @unique
+  chunk     KnowledgeChunk               @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  content   String
+  embedding Unsupported("vector(1024)")?
+  createdAt DateTime                     @default(now())
+
+  @@index([chunkId])
+  @@map("knowledge_chunk_embeddings")
+}
+
+model EnterpriseLibraryActivity {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  sourceId     String?
+  fileObjectId String?
+  userId       String
+  action       String
+  field        String?
+  oldValue     String?
+  newValue     String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  workspace  Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source     KnowledgeSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  fileObject FileObject?      @relation(fields: [fileObjectId], references: [id], onDelete: SetNull)
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([sourceId])
+  @@index([fileObjectId])
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("enterprise_library_activities")
+}
+
+model EnterpriseAssetCandidate {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  sourceId       String?
+  sourceChunkIds String[] @default([])
+
+  assetType      String
+  title          String
+  content        String
+  structuredData Json?
+
+  suggestedSensitivityLevel  SensitivityLevel @default(INTERNAL)
+  suggestedAllowedAgentTypes String[]         @default([])
+
+  confidence Float @default(0)
+  importance Float @default(0)
+
+  evidence Json?
+
+  status EnterpriseAssetCandidateStatus @default(PENDING)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source    KnowledgeSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([sourceId])
+  @@index([status])
+  @@map("enterprise_asset_candidates")
+}
+
+enum FileSource {
+  WEB_UPLOAD
+  DESKTOP_CLIENT
+  MOBILE_UPLOAD
+  THIRD_PARTY_IMPORT
+}
+
+enum FileObjectStatus {
+  UPLOADED
+  PROCESSING
+  PROCESSED
+  FAILED
+  ARCHIVED
+  DELETED
+}
+
+enum KnowledgeSourceType {
+  COMPANY_INTRO
+  PRODUCT_INFO
+  SERVICE_INFO
+  CONTRACT_TEMPLATE
+  POLICY
+  FAQ
+  CASE_STUDY
+  SALES_MATERIAL
+  BRAND_ASSET
+  PROJECT_DOCUMENT
+  FINANCIAL_DOCUMENT
+  LEGAL_DOCUMENT
+  OPERATION_MANUAL
+  CUSTOM
+}
+
+enum SensitivityLevel {
+  PUBLIC
+  INTERNAL
+  CONFIDENTIAL
+  RESTRICTED
+}
+
+enum KnowledgeParseStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum KnowledgeSummaryStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum KnowledgeIndexStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum EmbeddingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  SKIPPED
+}
+
+enum EnterpriseAssetCandidateStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  MERGED
+  NEEDS_REVIEW
+}
+
+// ============================================
+// 超级管理员系统 (Super Admin System)
+// ============================================
+
+// 管理员用户表 (独立于普通用户)
+model AdminUser {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  name         String?
+  avatarUrl    String?
+  status       UserStatus @default(ACTIVE)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lastLoginAt DateTime?
+
+  // 审计日志关联
+  auditLogs          AuditLog[]     @relation("AuditLogAdmin")
+  processedFeedbacks UserFeedback[] @relation("ProcessedFeedback")
+
+  @@map("admin_users")
+}
+
+model AiUsageLog {
+  id           String   @id @default(cuid())
+  workspaceId  String?
+  userId       String
+  model        String // 模型 ID，如 "deepseek-chat"
+  provider     String // 提供商，如 "deepseek"
+  inputTokens  Int
+  outputTokens Int
+  totalTokens  Int
+  cost         Float // 预估成本 (USD)
+  latency      Int? // 响应延迟 (ms)
+  error        Boolean  @default(false)
+  errorMessage String?
+  source       String? // 调用来源: chat, sub_agent, skill_runner, router, embedding
+  createdAt    DateTime @default(now())
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([model])
+  @@index([source])
+  @@map("ai_usage_logs")
+}
+
+model GlobalConfig {
+  key         String   @id
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt
+  updatedBy   String?
+
+  @@map("global_configs")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String // 操作的管理员 (指向 AdminUser)
+  action     String // 操作类型: LOGIN_AS, UPDATE_USER, FREEZE_TENANT, etc.
+  targetType String // 目标类型: USER, WORKSPACE, CONFIG
+  targetId   String? // 目标 ID
+  details    Json? // 变更详情
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  admin AdminUser @relation("AuditLogAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Announcement {
+  id         String    @id @default(cuid())
+  title      String
+  content    String    @db.Text
+  type       String    @default("INFO") // INFO, WARNING, MAINTENANCE, UPDATE, PROMOTION
+  priority   Int       @default(0) // 优先级，数字越大越靠前
+  isActive   Boolean   @default(true)
+  isPinned   Boolean   @default(false) // 是否置顶
+  targetPlan String? // 目标用户计划（null 表示所有用户）
+  startAt    DateTime?
+  endAt      DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  createdBy  String
+
+  // 用户已读记录
+  readRecords AnnouncementRead[]
+
+  @@index([isActive, startAt, endAt])
+  @@map("announcements")
+}
+
+model AnnouncementRead {
+  id             String   @id @default(cuid())
+  announcementId String
+  userId         String
+  readAt         DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId])
+  @@map("announcement_reads")
+}
+
+model UserFeedback {
+  id                    String    @id @default(cuid())
+  userId                String
+  workspaceId           String?
+  category              String    @default("GENERAL") // GENERAL, BUG, FEATURE, UX, OTHER
+  content               String    @db.Text
+  contactEmail          String?
+  status                String    @default("NEW") // NEW, PROCESSING, RESOLVED, CLOSED
+  source                String    @default("HELP_PAGE")
+  userNameSnapshot      String?
+  userEmailSnapshot     String?
+  workspaceNameSnapshot String?
+  adminReply            String?   @db.Text
+  processedAt           DateTime?
+  processedBy           String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  processor AdminUser? @relation("ProcessedFeedback", fields: [processedBy], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([status, createdAt])
+  @@index([category, createdAt])
+  @@index([processedBy])
+  @@map("user_feedback")
+}
+
+model PromptTemplate {
+  id           String   @id @default(cuid())
+  name         String   @unique // 如 "finance_agent", "project_agent"
+  displayName  String? // 显示名称，如 "财务助手"
+  category     String   @default("通用") // 分类：通用、财务、项目、文档等
+  systemPrompt String   @db.Text
+  description  String? // 描述
+  version      Int      @default(1)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("prompt_templates")
+}
+
+// ============================================
+// AI 模型配置 (AI Model Configuration)
+// ============================================
+
+model AiModel {
+  id          String       @id @default(cuid())
+  name        String // 显示名称，如 "GPT-4o"
+  modelId     String       @unique // API 模型 ID，如 "gpt-4o"
+  provider    String // 提供商，如 "OpenAI", "DeepSeek"
+  group       AiModelGroup @default(INTERNATIONAL) // 分组
+  enabled     Boolean      @default(true)
+  inputPrice  Float        @default(0) // 输入价格 ($/1M tokens)
+  outputPrice Float        @default(0) // 输出价格 ($/1M tokens)
+  maxTokens   Int          @default(128000)
+  description String?
+  priority    Int          @default(0) // 优先级，用于排序
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([group])
+  @@index([enabled])
+  @@map("ai_models")
+}
+
+enum AiModelGroup {
+  DOMESTIC // 国内组 (DeepSeek, Qwen, etc.)
+  INTERNATIONAL // 国际组 (OpenAI, Anthropic, etc.)
+  BACKUP // 备用组
+}
+
+// ============================================
+// Runtime Execution Domain (Runtime 执行域)
+// ============================================
+
+model AiEmployee {
+  id                      String   @id @default(cuid())
+  workspaceId             String
+  code                    String
+  name                    String
+  roleTitle               String?
+  description             String?
+  persona                 Json?
+  status                  String   @default("ACTIVE")
+  defaultRuntimeProfileId String?
+  defaultSummaryProfileId String?
+  defaultPermissionPreset String?
+  defaultSkillBindings    Json?
+  completionPolicy        Json?
+  summaryPolicy           Json?
+  maxConcurrency          Int      @default(1)
+  createdById             String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  skillBindings           AIEmployeeSkillBinding[]
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, status])
+  @@index([defaultRuntimeProfileId])
+  @@map("ai_employees")
+}
+
+model SkillDefinition {
+  id                       String         @id @default(cuid())
+  workspaceId              String?
+  ownerUserId              String?
+  slug                     String
+  name                     String
+  description              String?        @db.Text
+  sourceType               String         @default("BUILT_IN")
+  upstreamUrl              String?
+  status                   String         @default("ACTIVE")
+  latestPublishedVersionId String?
+  createdById              String?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  workspace                Workspace?     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ownerUser                User?          @relation("UserSkillDefinitions", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  versions                 SkillVersion[]
+  employeeBindings         AIEmployeeSkillBinding[]
+
+  @@unique([workspaceId, slug])
+  @@unique([ownerUserId, slug])
+  @@index([workspaceId, status])
+  @@index([ownerUserId, status])
+  @@index([sourceType, status])
+  @@map("skill_definitions")
+}
+
+model SkillVersion {
+  id                  String                  @id @default(cuid())
+  skillDefinitionId   String
+  version             String
+  status              String                  @default("DRAFT")
+  contentHash         String
+  sourceSnapshot      Json
+  manifestSnapshot    Json?
+  startnoowConfig     Json?
+  packageStorageRef   String?
+  createdById         String?
+  publishedAt         DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  skillDefinition     SkillDefinition         @relation(fields: [skillDefinitionId], references: [id], onDelete: Cascade)
+  employeeBindings    AIEmployeeSkillBinding[]
+
+  @@unique([skillDefinitionId, version])
+  @@index([skillDefinitionId, status, createdAt])
+  @@index([contentHash])
+  @@map("skill_versions")
+}
+
+model AIEmployeeSkillBinding {
+  id                String          @id @default(cuid())
+  employeeId        String
+  skillDefinitionId String
+  pinnedVersionId   String?
+  resolutionMode    String          @default("FOLLOW_PUBLISHED")
+  enabled           Boolean         @default(true)
+  priority          Int             @default(0)
+  config            Json?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  employee          AiEmployee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  skillDefinition   SkillDefinition @relation(fields: [skillDefinitionId], references: [id], onDelete: Cascade)
+  pinnedVersion     SkillVersion?   @relation(fields: [pinnedVersionId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, skillDefinitionId])
+  @@index([employeeId, enabled, priority])
+  @@index([skillDefinitionId, enabled])
+  @@index([pinnedVersionId])
+  @@map("ai_employee_skill_bindings")
+}
+
+model WorkspaceAIConnection {
+  id                String   @id @default(cuid())
+  workspaceId       String
+  name              String
+  slug              String
+  provider          String
+  protocol          String?
+  baseUrl           String?
+  authMode          String?
+  secretBindingMode String?
+  usageScope        String?
+  sourceType        String?
+  status            String   @default("ACTIVE")
+  capabilities      Json?
+  createdById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, status])
+  @@index([provider])
+  @@map("workspace_ai_connections")
+}
+
+model LocalAccessToken {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  employeeId   String?
+  label        String?
+  status       String    @default("ACTIVE")
+  tokenHash    String    @unique
+  scopes       String[]
+  pickupSource String?
+  lastUsedAt   DateTime?
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([employeeId, status])
+  @@map("local_access_tokens")
+}
+
+model LocalRuntimeWorker {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  employeeId         String?
+  localAccessTokenId String?
+  pickupSource       String?
+  tool               String
+  clientId           String
+  clientVersion      String
+  skillVersion       String?
+  hostLabel          String?
+  os                 String?
+  status             String    @default("STARTING")
+  policyRevision     Int       @default(1)
+  pausedAt           DateTime?
+  pauseReason        String?
+  pauseMode          String?
+  pauseRequestedById String?
+  drainedAt          DateTime?
+  drainReason        String?
+  drainRequestedById String?
+  lastSummary        String?
+  currentRunId       String?
+  currentAttemptId   String?
+  lastHeartbeatAt    DateTime
+  lastSeenAt         DateTime
+  lastStartedAt      DateTime  @default(now())
+  lastStoppedAt      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([workspaceId, clientId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, lastHeartbeatAt])
+  @@index([employeeId, status])
+  @@map("local_runtime_workers")
+}
+
+model RuntimeProfile {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  code                  String
+  name                  String
+  description           String?
+  usageType             String   @default("EXECUTION")
+  status                String   @default("ACTIVE")
+  executionPlane        String
+  hostType              String
+  adapterType           String
+  localCodingDriver     String?
+  dispatchMode          String?
+  readinessMode         String?
+  compatibilityTier     String?
+  supportedLocalClients Json?
+  connectionId          String?
+  aiModelId             String?
+  externalModelId       String?
+  modelProvider         String?
+  protocol              String?
+  reasoningProfile      String?
+  effortLevel           String?
+  temperature           Float?
+  maxOutputTokens       Int?
+  permissionPreset      String?
+  capabilityPolicyId    String?
+  preflightPolicy       Json?
+  maxTurns              Int?
+  timeoutMs             Int?
+  retryPolicy           Json?
+  parallelismPolicy     Json?
+  contextPolicy         Json?
+  compactionPolicy      Json?
+  memoryPolicy          Json?
+  skillPolicy           Json?
+  defaultSkillBindings  Json?
+  skillSelectionMode    String?
+  instructionPolicy     Json?
+  projectRulesPolicy    Json?
+  runtimeHooksPolicy    Json?
+  completionPolicy      Json?
+  summaryPolicy         Json?
+  artifactPolicy        Json?
+  runtimeOptions        Json?
+  createdById           String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@unique([workspaceId, code])
+  @@index([workspaceId, status])
+  @@index([connectionId])
+  @@index([aiModelId])
+  @@map("runtime_profiles")
+}
+
+model Repository {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  provider           String
+  name               String
+  slug               String?
+  ownerName          String?
+  remoteUrl          String?
+  defaultBranch      String?
+  status             String   @default("ACTIVE")
+  repositoryPathHint String?
+  createdById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([workspaceId, provider, name])
+  @@index([workspaceId, status])
+  @@map("repositories")
+}
+
+model ProjectRepositoryBinding {
+  id                   String   @id @default(cuid())
+  workspaceId          String
+  projectId            String
+  repositoryId         String
+  branchPattern        String?
+  defaultBranch        String?
+  workingDirectoryHint String?
+  status               String   @default("ACTIVE")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@unique([projectId, repositoryId])
+  @@index([workspaceId, status])
+  @@index([repositoryId, status])
+  @@map("project_repository_bindings")
+}
+
+model RepositoryDocumentSyncBinding {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  repositoryId  String
+  documentId    String
+  syncPath      String?
+  syncMode      String?
+  status        String    @default("ACTIVE")
+  conflictState String?
+  lastSyncedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([repositoryId, documentId])
+  @@index([workspaceId, status])
+  @@map("repository_document_sync_bindings")
+}
+
+model ExecutionThread {
+  id                            String    @id @default(cuid())
+  workspaceId                   String
+  projectId                     String?
+  taskId                        String
+  employeeId                    String
+  targetRepositoryId            String?
+  status                        String    @default("ACTIVE")
+  continuityStrategy            String    @default("REBUILD_FROM_MEMORY")
+  currentRuntimeProfileId       String?
+  lastRunId                     String?
+  lastAttemptId                 String?
+  lastRuntimeEngine             String?
+  lastRuntimeSessionRef         String?
+  lastRuntimeLogicalSessionId   String?
+  lastRuntimeSessionResumable   Boolean?
+  lastRuntimeResumeTokenPresent Boolean?
+  lastSummarizedAt              DateTime?
+  createdByUserId               String?
+  createdAt                     DateTime  @default(now())
+  updatedAt                     DateTime  @updatedAt
+  archivedAt                    DateTime?
+
+  @@index([taskId, status])
+  @@index([workspaceId, status])
+  @@index([employeeId, status])
+  @@map("execution_threads")
+}
+
+model TaskExecutionMemory {
+  id                String   @id @default(cuid())
+  taskId            String   @unique
+  executionThreadId String?
+  summary           String?  @db.Text
+  memoryPayload     Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([executionThreadId])
+  @@map("task_execution_memory")
+}
+
+model ExecutionReadyTaskPacket {
+  id                    String    @id @default(cuid())
+  workspaceId           String
+  projectId             String?
+  taskId                String
+  executionThreadId     String?
+  generatedByEmployeeId String
+  sourceProposalId      String?
+  version               Int
+  status                String    @default("DRAFT")
+  packetPayload         Json
+  packetSummary         String?   @db.Text
+  packetHash            String?
+  generationReason      String?
+  activatedAt           DateTime?
+  supersededAt          DateTime?
+  discardedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([taskId, version])
+  @@index([taskId, status, createdAt])
+  @@index([executionThreadId, status, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@map("execution_ready_task_packets")
+}
+
+model AskHumanRequest {
+  id                     String    @id @default(cuid())
+  workspaceId            String
+  projectId              String?
+  taskId                 String
+  runId                  String?
+  attemptId              String?
+  executionThreadId      String?
+  employeeId             String?
+  type                   String
+  status                 String    @default("OPEN")
+  title                  String
+  question               String    @db.Text
+  contextSummary         String?   @db.Text
+  impactSummary          String?   @db.Text
+  blockerCode            String?
+  optionsPayload         Json?
+  recommendedOptionValue String?
+  resolutionSummary      String?   @db.Text
+  resolutionPayload      Json?
+  resolvedAt             DateTime?
+  resolvedByUserId       String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@index([taskId, status, createdAt])
+  @@index([runId, status, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@map("ask_human_requests")
+}
+
+model ProjectBlueprint {
+  id          String    @id @default(cuid())
+  workspaceId String
+  projectId   String?
+  status      String    @default("DRAFT")
+  version     Int
+  summary     String?   @db.Text
+  payload     Json
+  createdById String?
+  appliedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([projectId, version])
+  @@index([workspaceId, status, createdAt])
+  @@index([projectId, status, createdAt])
+  @@map("project_blueprints")
+}
+
+model ProjectStructureChangeSet {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  projectId     String
+  blueprintId   String?
+  status        String    @default("PENDING")
+  summary       String?   @db.Text
+  changePayload Json
+  createdById   String?
+  appliedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([projectId, status, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@index([blueprintId, status, createdAt])
+  @@map("project_structure_change_sets")
+}
+
+model ProjectManagerMemory {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  projectId     String?
+  phaseId       String?
+  taskId        String?
+  scopeType     String
+  scopeRefId    String?
+  status        String   @default("ACTIVE")
+  summary       String?  @db.Text
+  memoryPayload Json
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId, scopeType, scopeRefId, createdAt])
+  @@index([projectId, status, createdAt])
+  @@index([taskId, status, createdAt])
+  @@map("project_manager_memories")
+}
+
+model ProjectManagerActionLog {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  projectId     String?
+  blueprintId   String?
+  proposalId    String?
+  employeeId    String?
+  actionType    String
+  actionStatus  String   @default("COMPLETED")
+  summary       String?  @db.Text
+  actionPayload Json?
+  createdById   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([workspaceId, actionType, createdAt])
+  @@index([projectId, createdAt])
+  @@index([proposalId, createdAt])
+  @@map("project_manager_action_logs")
+}
+
+model AiEngineeringTaskProposal {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  projectId         String?
+  phaseId           String?
+  sourceTaskId      String?
+  status            String    @default("PENDING_CONFIRMATION")
+  title             String
+  priority          String    @default("MEDIUM")
+  targetEmployeeId  String
+  summary           String?   @db.Text
+  proposalPayload   Json
+  createdById       String?
+  confirmedByUserId String?
+  confirmedAt       DateTime?
+  rejectedAt        DateTime?
+  appliedAt         DateTime?
+  appliedTaskId     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([workspaceId, status, createdAt])
+  @@index([projectId, status, createdAt])
+  @@index([targetEmployeeId, status, createdAt])
+  @@index([appliedTaskId])
+  @@map("ai_engineering_task_proposals")
+}
+
+model AgentRun {
+  id                       String       @id @default(cuid())
+  workspaceId              String
+  projectId                String?
+  taskId                   String
+  executionThreadId        String?
+  employeeId               String
+  repositoryId             String?
+  runtimeProfileId         String?
+  triggerType              String
+  goal                     String       @db.Text
+  status                   String       @default("QUEUED")
+  currentStage             String?
+  currentAttemptId         String?
+  currentAttemptNo         Int?
+  blockerCode              String?
+  blockerSummary           String?      @db.Text
+  summary                  String?      @db.Text
+  latestCompletionDecision String?
+  latestOutcomeStatus      String?
+  deliveryMode             String?
+  deliveryStatus           String       @default("NONE")
+  startedAt                DateTime?
+  finishedAt               DateTime?
+  failedAt                 DateTime?
+  canceledAt               DateTime?
+  createdByUserId          String?
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+  attempts                 RunAttempt[]
+
+  @@index([taskId, createdAt])
+  @@index([executionThreadId, createdAt])
+  @@index([employeeId, status, createdAt])
+  @@index([workspaceId, status, createdAt])
+  @@map("agent_runs")
+}
+
+model RunAttempt {
+  id                         String                  @id @default(cuid())
+  runId                      String
+  executionThreadId          String?
+  attemptNo                  Int
+  status                     String                  @default("CREATED")
+  envelopeVersion            String?
+  compiledFromTaskVersion    String?
+  compiledFromThreadVersion  String?
+  compiledFromProfileVersion String?
+  compiledFromCommentIds     Json?
+  compiledAt                 DateTime?
+  idempotencyKey             String?
+  compiledEnvelopePayload    Json?
+  hostType                   String?
+  adapterType                String?
+  localCodingDriver          String?
+  dispatchMode               String?
+  pickupSource               String?
+  pickupClientId             String?
+  pickupClientVersion        String?
+  pickupClientSnapshot       Json?
+  leaseStatus                String?
+  pickupLeaseVersion         Int?                    @default(0)
+  leaseAcquiredAt            DateTime?
+  leaseExpiresAt             DateTime?
+  lastHeartbeatAt            DateTime?
+  bundleSequence             Int?                    @default(0)
+  hostExecutionRef           String?
+  runtimeSessionRef          String?
+  runtimeLogicalSessionId    String?
+  runtimeSessionResumable    Boolean?
+  runtimeResumeTokenPresent  Boolean?
+  retryReason                String?
+  errorMessage               String?                 @db.Text
+  startedAt                  DateTime?
+  completedAt                DateTime?
+  failedAt                   DateTime?
+  abandonedAt                DateTime?
+  canceledAt                 DateTime?
+  createdAt                  DateTime                @default(now())
+  updatedAt                  DateTime                @updatedAt
+  run                        AgentRun                @relation(fields: [runId], references: [id], onDelete: Cascade)
+  preflightChecks            RunPreflightCheck[]
+  eventBatches               RunEventBatch[]
+  artifacts                  AgentRunArtifact[]
+  completionJudgment         CompletionJudgment?
+  skillSnapshots             AgentRunSkillSnapshot[]
+  subAgentRuns               SubAgentRun[]
+
+  @@unique([runId, attemptNo])
+  @@index([runId, status, createdAt])
+  @@index([leaseStatus, leaseExpiresAt])
+  @@map("run_attempts")
+}
+
+model AgentRunSkillSnapshot {
+  id                String     @id @default(cuid())
+  runId             String
+  attemptId         String
+  skillDefinitionId String
+  skillVersionId    String
+  resolvedConfig    Json?
+  contentHash       String
+  createdAt         DateTime   @default(now())
+  attempt           RunAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, createdAt])
+  @@index([runId, createdAt])
+  @@map("agent_run_skill_snapshots")
+}
+
+model RunPreflightCheck {
+  id                 String     @id @default(cuid())
+  runId              String
+  attemptId          String
+  type               String
+  title              String
+  message            String?    @db.Text
+  severity           String?
+  status             String     @default("PENDING")
+  requirementPayload Json?
+  resolvedAt         DateTime?
+  resolvedByUserId   String?
+  resolutionNote     String?    @db.Text
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  attempt            RunAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, status])
+  @@index([runId, status])
+  @@map("run_preflight_checks")
+}
+
+model RunEventBatch {
+  id               String     @id @default(cuid())
+  runId            String
+  attemptId        String
+  batchId          String
+  source           String?
+  eventCount       Int
+  firstSequence    Int?
+  lastSequence     Int?
+  payload          Json
+  projectorVersion String?
+  projectedAt      DateTime?
+  createdAt        DateTime   @default(now())
+  attempt          RunAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, batchId])
+  @@index([runId, createdAt])
+  @@index([attemptId, createdAt])
+  @@map("run_event_batches")
+}
+
+model AgentRunArtifact {
+  id        String     @id @default(cuid())
+  runId     String
+  attemptId String
+  type      String
+  title     String?
+  content   String?    @db.Text
+  metadata  Json?
+  createdAt DateTime   @default(now())
+  attempt   RunAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, createdAt])
+  @@index([runId, createdAt])
+  @@map("agent_run_artifacts")
+}
+
+model CompletionJudgment {
+  id                  String     @id @default(cuid())
+  runId               String
+  attemptId           String     @unique
+  taskId              String
+  decision            String
+  outcomeStatus       String
+  confidence          Float?
+  reason              String?    @db.Text
+  suggestedNextAction String?    @db.Text
+  artifactsComplete   Boolean?
+  evidence            Json?
+  remainingWork       Json?
+  risks               Json?
+  summary             String?    @db.Text
+  judgedAt            DateTime   @default(now())
+  attempt             RunAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([taskId, judgedAt])
+  @@index([outcomeStatus, judgedAt])
+  @@map("completion_judgments")
+}
+
+model SubAgentRun {
+  id              String     @id @default(cuid())
+  parentRunId     String
+  parentAttemptId String
+  sessionId       String?
+  role            String?
+  goal            String?    @db.Text
+  status          String
+  summary         String?    @db.Text
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  attempt         RunAttempt @relation(fields: [parentAttemptId], references: [id], onDelete: Cascade)
+
+  @@index([parentAttemptId, createdAt])
+  @@index([parentRunId, createdAt])
+  @@map("sub_agent_runs")
+}
+
+// ============================================
+// 激活码 (Activation Code)
+// ============================================
+
+model ActivationCode {
+  id          String           @id @default(cuid())
+  code        String           @unique // 激活码，如 "PRO-XXXX-XXXX-XXXX"
+  plan        SubscriptionPlan // 激活后的计划类型
+  duration    Int // 有效期天数，0 表示永久
+  maxUses     Int              @default(1) // 最大使用次数
+  usedCount   Int              @default(0) // 已使用次数
+  note        String? // 备注，如 "测试用" 或 "发给 xxx"
+  createdAt   DateTime         @default(now())
+  expiresAt   DateTime? // 激活码过期时间（非订阅过期时间）
+  createdById String // 创建者 ID
+
+  // 使用记录
+  usages ActivationCodeUsage[]
+
+  @@index([code])
+  @@index([plan])
+  @@index([createdById])
+  @@map("activation_codes")
+}
+
+model ActivationCodeUsage {
+  id              String           @id @default(cuid())
+  codeId          String
+  userId          String? // 个人激活
+  workspaceId     String? // 团队激活
+  activatedAt     DateTime         @default(now())
+  planBefore      SubscriptionPlan // 激活前的计划
+  planAfter       SubscriptionPlan // 激活后的计划
+  expiresAtBefore DateTime? // 激活前的过期时间
+  expiresAtAfter  DateTime? // 激活后的过期时间
+
+  code ActivationCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+
+  @@index([codeId])
+  @@index([userId])
+  @@index([workspaceId])
+  @@map("activation_code_usages")
+}
+
+// ============================================
+// 全局配置 (System Configuration)
+// ============================================
+
+model SystemConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique // 配置键，如 "ai.default_model"
+  value       String // 配置值（JSON 字符串）
+  description String? // 配置描述
+  category    String   @default("general") // 分类：general, ai, registration, feature, notification
+  isPublic    Boolean  @default(false) // 是否对前端公开
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@index([isPublic])
+  @@map("system_configs")
+}
+
+// ============================================
+// 通知系统 (Notification System)
+// ============================================
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  content   String?
+  isRead    Boolean          @default(false)
+  link      String? // 跳转链接
+  data      Json? // 额外数据 (e.g. { taskId: "..." })
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+enum NotificationType {
+  TASK_ASSIGNED // 任务分配
+  TEAM_INVITE // 团队邀请
+  SYSTEM_ANNOUNCEMENT // 系统公告
+  MENTION // 提及
+  REALTIME_EVENT // 实时更新事件（临时存储）
+  OTHER // 其他
+}
+
+// ============================================
+// 团队邀请系统 (Team Invitation System)
+// ============================================
+
+model WorkspaceInvitation {
+  id          String           @id @default(cuid())
+  workspaceId String
+  email       String? // 邀请邮箱 (可选)
+  phone       String? // 邀请手机 (可选)
+  token       String           @unique // 邀请 Token
+  role        UserRole         @default(MEMBER)
+  inviterId   String // 邀请人
+  expiresAt   DateTime // 过期时间
+  status      InvitationStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inviter   User      @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@index([email])
+  @@index([token])
+  @@map("workspace_invitations")
+}
+
+enum InvitationStatus {
+  PENDING // 待处理
+  ACCEPTED // 已接受
+  REJECTED // 已拒绝
+  REVOKED // 已撤销
+  EXPIRED // 已过期
+}
+
+// ============================================
+// 标签系统 (Label System) - Linear 风格
+// ============================================
+
+model Label {
+  id          String   @id @default(cuid())
+  name        String
+  color       String // hex 颜色，如 #EF4444
+  workspaceId String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@unique([workspaceId, name]) // 同一工作区内标签名称唯一
+  @@index([workspaceId])
+  @@map("labels")
+}
+
+// ============================================
+// 周期系统 (Cycle/Sprint System) - Linear 风格
+// ============================================
+
+model Cycle {
+  id          String      @id @default(cuid())
+  name        String // 如 "Sprint 1", "2024-W01"
+  number      Int? // 周期编号，如 202501 表示 2025 年第 1 周（可选，用于 IRS/PRS 计算）
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  status      CycleStatus @default(PLANNED)
+  workspaceId String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // 缓存的 IRS/PRS 计算结果
+  irsScore       Float? // 本周期的 IRS 压力值 (Input Rhythm Score)
+  prsScore       Float? // 本周期的 PRS 效能值 (Performance Rhythm Score)
+  executionScore Float? // 旧 PRS 真实含义：执行率缓存，保留用于兼容现有页面
+
+  workspace             Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userCycleRhythms      UserCycleRhythm[]
+  projectCycleRhythms   ProjectCycleRhythm[]
+  workspaceCycleRhythms WorkspaceCycleRhythm[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+  @@map("cycles")
+}
+
+model UserCycleRhythm {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  userId             String
+  cycleId            String
+  irsScore           Float
+  rawLoad            Float
+  taskCount          Int      @default(0)
+  completedTaskCount Int      @default(0)
+  riskLevel          String
+  breakdownJson      Json?
+  modelVersion       String
+  computedAt         DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cycle     Cycle     @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, cycleId])
+  @@index([workspaceId, cycleId])
+  @@index([userId, cycleId])
+  @@map("user_cycle_rhythms")
+}
+
+model ProjectCycleRhythm {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  projectId             String
+  cycleId               String
+  prsScore              Float
+  pressureScore         Float
+  executionScore        Float
+  loadBalanceScore      Float
+  ownershipClarityScore Float
+  focusScore            Float
+  taskCount             Int      @default(0)
+  completedTaskCount    Int      @default(0)
+  contributorCount      Int      @default(0)
+  breakdownJson         Json?
+  modelVersion          String
+  computedAt            DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  cycle     Cycle     @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, projectId, cycleId])
+  @@index([workspaceId, cycleId])
+  @@index([projectId, cycleId])
+  @@map("project_cycle_rhythms")
+}
+
+model WorkspaceCycleRhythm {
+  id                    String   @id @default(cuid())
+  workspaceId           String
+  cycleId               String
+  crsScore              Float
+  pressureScore         Float
+  executionScore        Float
+  loadBalanceScore      Float
+  ownershipClarityScore Float
+  focusScore            Float
+  taskCount             Int      @default(0)
+  completedTaskCount    Int      @default(0)
+  contributorCount      Int      @default(0)
+  breakdownJson         Json?
+  modelVersion          String
+  computedAt            DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  cycle     Cycle     @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, cycleId])
+  @@index([cycleId])
+  @@map("workspace_cycle_rhythms")
+}
+
+model UserDailyRhythm {
+  id              String                 @id @default(cuid())
+  workspaceId     String
+  userId          String
+  date            DateTime
+  offsetScore     Int
+  baseZone        DailyRhythmZone
+  effectiveZone   DailyRhythmZone
+  contextType     DailyRhythmContextType
+  rawLoad         Float
+  baselineLoad14d Float
+  reasonTags      String[]               @default([])
+  signalJson      Json?
+  actionJson      Json?
+  modelVersion    String
+  computedAt      DateTime               @default(now())
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, date])
+  @@index([userId, date])
+  @@index([workspaceId, date])
+  @@index([workspaceId, contextType, date])
+  @@map("user_daily_rhythms")
+}
+
+model UserCooldownWindow {
+  id                  String              @id @default(cuid())
+  workspaceId         String
+  userId              String
+  startDate           DateTime
+  endDate             DateTime
+  status              CooldownStatus      @default(ACTIVE)
+  triggerType         CooldownTriggerType
+  triggerSnapshotJson Json?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, userId, status])
+  @@index([workspaceId, startDate, endDate])
+  @@map("user_cooldown_windows")
+}
+
+model WorkspaceCalendarDay {
+  id          String            @id @default(cuid())
+  workspaceId String
+  date        DateTime
+  dayType     CalendarDayType
+  source      CalendarDaySource @default(SYSTEM)
+  note        String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, date])
+  @@index([workspaceId, dayType, date])
+  @@map("workspace_calendar_days")
+}
+
+// ============================================
+// 任务评论系统 (Task Comments)
+// ============================================
+
+model TaskComment {
+  id        String   @id @default(cuid())
+  taskId    String
+  authorId  String
+  content   String   @db.Text // Markdown 内容
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([authorId])
+  @@map("task_comments")
+}
+
+// ============================================
+// 任务活动历史 (Task Activity)
+// ============================================
+
+model TaskActivity {
+  id        String   @id @default(cuid())
+  taskId    String
+  userId    String
+  action    String // CREATED, STATUS_CHANGED, ASSIGNED, PRIORITY_CHANGED, etc.
+  field     String? // 变更的字段名
+  oldValue  String? // 旧值
+  newValue  String? // 新值
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("task_activities")
+}
+
+// ============================================
+// 角色权限系统 (RBAC - Role Based Access Control)
+// ============================================
+
+// 权限作用域
+enum PermissionScope {
+  WORKSPACE // 工作空间级别权限
+  PROJECT // 项目级别权限
+}
+
+// 权限资源类型
+enum PermissionResource {
+  WORKSPACE // 工作空间本身
+  PROJECT // 项目
+  TASK // 任务
+  TASK_COMMENT // 任务评论
+  DOCUMENT // 文档
+  TRANSACTION // 财务/交易
+  INVOICE // 发票管理
+  MEMBER // 成员管理
+  UPDATE // 项目更新
+  UPDATE_COMMENT // 项目更新评论
+  SETTINGS // 设置
+  CLIENT // 客户管理
+  NAVIGATION // 导航功能（侧边栏功能入口）
+  ENTERPRISE_LIBRARY // 企业资料库
+}
+
+// 权限操作类型
+enum PermissionAction {
+  CREATE // 创建
+  READ // 查看
+  UPDATE // 编辑
+  DELETE // 删除
+  MANAGE // 管理（高级操作：转让、邀请等）
+}
+
+// 角色权限配置表
+model RolePermission {
+  id        String             @id @default(cuid())
+  role      UserRole // 角色：OWNER, ADMIN, MEMBER, EXTERNAL
+  scope     PermissionScope // 作用域：WORKSPACE, PROJECT
+  resource  PermissionResource // 资源类型
+  action    PermissionAction // 操作类型
+  allowed   Boolean            @default(false) // 是否允许
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  @@unique([role, scope, resource, action]) // 确保每个角色+作用域+资源+操作组合唯一
+  @@index([role])
+  @@index([scope])
+  @@index([role, scope])
+  @@map("role_permissions")
+}
+
+// 特殊权限规则配置表（创建者/被指派人自动权限）
+model PermissionRule {
+  id          String             @id @default(cuid())
+  resource    PermissionResource // 资源类型：TASK, DOCUMENT
+  ruleName    String // 规则名称：creator_can_read, assignee_can_update 等
+  enabled     Boolean            @default(true) // 是否启用
+  description String? // 规则描述
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@unique([resource, ruleName]) // 确保每个资源+规则名称组合唯一
+  @@map("permission_rules")
+}
+
+// ============================================
+// AI Intelligence Layer (智能分析层)
+// ============================================
+
+// 用户画像
+model UserAIProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+
+  // 显式信息 (用户主动设置)
+  role               String? // 职位角色
+  industry           String? // 行业
+  communicationStyle String? // 沟通风格: concise, detailed, structured
+  workingHoursStart  String? // 工作开始时间 (HH:mm)
+  workingHoursEnd    String? // 工作结束时间 (HH:mm)
+  timezone           String? // 时区
+
+  // 调度偏好设置 (Scheduling Preferences)
+  lunchTimeStart          String? @default("12:00") // 午餐开始时间
+  lunchTimeEnd            String? @default("13:00") // 午餐结束时间
+  sleepTimeStart          String? @default("23:00") // 休息开始时间
+  wakeUpTime              String? @default("07:00") // 起床时间
+  taskTypeTimePreferences Json? // 任务类型-时间偏好 { "development": ["13:00-15:00"], ... }
+  energyPattern           String? @default("BALANCED") // 能量模式: MORNING_PERSON, NIGHT_OWL, BALANCED
+  autoScheduleEnabled     Boolean @default(false) // 是否启用自动调度（默认关闭）
+  defaultTaskDuration     Int?    @default(60) // 默认任务时长 (分钟)
+
+  // 隐式信息 (从行为推断)
+  preferredPriority     String? // 偏好的优先级
+  avgTaskDuration       Float? // 平均任务时长 (分钟)
+  peakProductivityHours Int[] // 高效时段 (小时数组)
+  commonTaskTypes       String[] // 常见任务类型
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联
+  behaviorLogs UserBehaviorLog[]
+  taskWeights  TaskWeightPreference[]
+
+  @@index([userId])
+  @@map("user_ai_profiles")
+}
+
+// 用户行为日志
+model UserBehaviorLog {
+  id          String   @id @default(cuid())
+  profileId   String
+  workspaceId String
+  type        String // task_created, task_completed, ai_interaction, etc.
+  entityType  String? // task, project, document, cycle
+  entityId    String?
+  action      String
+  metadata    Json? // 额外数据
+  createdAt   DateTime @default(now())
+
+  profile UserAIProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@index([profileId, createdAt]) // 用户行为时间线
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt, type]) // 行为分析
+  @@index([type])
+  @@index([createdAt])
+  @@map("user_behavior_logs")
+}
+
+// 任务权重偏好 (EMA 学习结果)
+model TaskWeightPreference {
+  id          String   @id @default(cuid())
+  profileId   String
+  category    String // priority, complexity, time_estimate, task_type
+  dimension   String // 具体维度，如 urgent, high, medium, low
+  weight      Float    @default(1.0) // 当前权重值
+  confidence  Float    @default(0.5) // 置信度 (0-1)
+  sampleCount Int      @default(0) // 样本数量
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  profile UserAIProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, category, dimension])
+  @@index([profileId])
+  @@index([category])
+  @@map("task_weight_preferences")
+}
+
+// ============================================
+// Sub-Agent 会话持久化 (Sub-Agent Session Persistence)
+// ============================================
+
+// Sub-Agent 会话状态
+enum SubAgentSessionState {
+  ACTIVE // 活跃中
+  ARCHIVED // 已归档
+  DELETED // 已删除
+}
+
+// AI 操作状态（用于可撤销能力）
+enum AiOperationStatus {
+  APPLIED
+  UNDOING
+  UNDONE
+  FAILED
+}
+
+// Sub-Agent 会话
+model SubAgentSession {
+  id           String               @id @default(cuid())
+  userId       String // 用户 ID
+  workspaceId  String // 工作区 ID
+  roleId       String // 角色 ID (project-manager, finance-analyst, etc.)
+  title        String? // 会话标题 (自动生成或用户设置)
+  summary      String? // 会话摘要 (AI 生成)
+  state        SubAgentSessionState @default(ACTIVE)
+  turnCount    Int                  @default(0) // 对话轮数
+  lastActiveAt DateTime             @default(now()) // 最后活跃时间
+  metadata     Json? // 额外元数据 (如关联的项目、任务等)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  // 关联
+  messages SubAgentMessage[]
+
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([userId, roleId])
+  @@index([userId, state])
+  @@index([lastActiveAt])
+  @@map("sub_agent_sessions")
+}
+
+// Sub-Agent 消息
+model SubAgentMessage {
+  id          String   @id @default(cuid())
+  sessionId   String
+  turnId      String?
+  role        String // system, user, assistant, tool
+  content     String   @db.Text // 消息内容
+  toolCalls   Json? // 工具调用 (ToolCall[])
+  toolResults Json? // 工具结果 (ToolResult[])
+  createdAt   DateTime @default(now())
+
+  session SubAgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([sessionId, createdAt])
+  @@index([sessionId, turnId, createdAt])
+  @@map("sub_agent_messages")
+}
+
+// ============================================
+// AI 操作记录与撤销 (AI Operation Ledger & Undo)
+// ============================================
+
+model AiOperation {
+  id               String            @id @default(cuid())
+  userId           String
+  workspaceId      String
+  sessionId        String?
+  turnId           String?
+  toolName         String
+  status           AiOperationStatus @default(APPLIED)
+  undoable         Boolean           @default(true)
+  undoWindowEndsAt DateTime?
+  metadata         Json?
+  errorMessage     String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  undoneAt         DateTime?
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  mutations AiOperationMutation[]
+
+  @@index([userId, workspaceId, status, createdAt])
+  @@index([sessionId, createdAt])
+  @@index([sessionId, turnId, createdAt])
+  @@index([toolName, createdAt])
+  @@map("ai_operations")
+}
+
+model AiOperationMutation {
+  id           String   @id @default(cuid())
+  operationId  String
+  order        Int
+  mutationType String
+  entityType   String?
+  entityId     String?
+  rollback     Json
+  before       Json?
+  after        Json?
+  createdAt    DateTime @default(now())
+
+  operation AiOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+
+  @@unique([operationId, order])
+  @@index([operationId])
+  @@map("ai_operation_mutations")
+}
+
+// ============================================
+// 发票管理 (Invoice Management)
+// ============================================
+
+model Invoice {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  // 发票基本信息
+  invoiceNo   String // 发票号码 (8位数字)
+  invoiceCode String? // 发票代码 (12位)
+  invoiceType InvoiceType // 发票类型
+  direction   InvoiceDirection // 进项/销项
+
+  // 金额信息
+  amount    Decimal @db.Decimal(12, 2) // 价税合计
+  taxAmount Decimal @db.Decimal(12, 2) // 税额
+  price     Decimal @db.Decimal(12, 2) // 不含税金额
+  taxRate   Float // 税率 (0.06, 0.13等)
+
+  // 交易双方 - 文本字段 (OCR识别结果，保留兼容)
+  sellerName  String? // 销方名称
+  sellerTaxId String? // 销方税号
+  buyerName   String? // 购方名称
+  buyerTaxId  String? // 购方税号
+
+  // 交易双方 - 客户关联 (自动匹配或手动选择)
+  sellerClientId String? // 销方客户ID (我方为购方时，销方是供应商)
+  buyerClientId  String? // 购方客户ID (我方为销方时，购方是客户)
+  sellerClient   Client? @relation("InvoiceSeller", fields: [sellerClientId], references: [id], onDelete: SetNull)
+  buyerClient    Client? @relation("InvoiceBuyer", fields: [buyerClientId], references: [id], onDelete: SetNull)
+
+  // 日期和状态
+  invoiceDate DateTime // 开票日期
+  checkDate   DateTime? // 查验日期
+  certifyDate DateTime? // 认证日期 (进项)
+  deductDate  DateTime? // 抵扣日期 (进项)
+  status      InvoiceStatus // 发票状态
+
+  // 附件和OCR
+  attachments   String[] // 发票图片/PDF URL
+  ocrData       Json? // OCR原始识别数据
+  ocrConfidence Float? // OCR置信度
+
+  // 客户匹配状态
+  clientMatchStatus ClientMatchStatus @default(PENDING) // 客户匹配状态
+  clientMatchData   Json? // 匹配建议数据 { suggestedClientId, confidence, suggestCreate, suggestedClient }
+
+  // 关联
+  transactionId String? @unique // 关联交易 (1:1)
+  projectId     String? // 关联项目
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  transaction Transaction?  @relation(fields: [transactionId], references: [id])
+  project     Project?      @relation(fields: [projectId], references: [id])
+  createdBy   User          @relation(fields: [createdById], references: [id])
+  sourceDraft InvoiceDraft? @relation("InvoiceSourceDraft")
+  events      InvoiceEvent[]
+
+  @@unique([workspaceId, invoiceNo, invoiceCode])
+  @@index([workspaceId, direction])
+  @@index([workspaceId, invoiceDate])
+  @@index([workspaceId, status])
+  @@index([workspaceId, clientMatchStatus])
+  @@index([transactionId])
+  @@index([sellerClientId])
+  @@index([buyerClientId])
+  @@map("invoices")
+}
+
+model InvoiceFile {
+  id          String   @id @default(cuid())
+  workspaceId String
+  uploaderId  String
+  fileName    String
+  fileType    String
+  fileSize    Int
+  storageKey  String
+  storageUrl  String
+  checksum    String?
+  uploadedAt  DateTime @default(now())
+
+  workspace      Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  uploader       User                   @relation("UploadedInvoiceFiles", fields: [uploaderId], references: [id], onDelete: Cascade)
+  extractionJobs InvoiceExtractionJob[]
+  drafts         InvoiceDraft[]
+  events         InvoiceEvent[]
+
+  @@index([workspaceId, uploadedAt])
+  @@index([workspaceId, checksum])
+  @@map("invoice_files")
+}
+
+model InvoiceExtractionJob {
+  id                  String                  @id @default(cuid())
+  workspaceId         String
+  invoiceFileId       String
+  provider            String
+  sourceType          String
+  primaryProvider     String?
+  fallbackProvider    String?
+  fallbackTriggered   Boolean                 @default(false)
+  fallbackReason      String?
+  status              InvoiceExtractionStatus @default(PENDING)
+  confidence          Float?
+  durationMs          Int?
+  fieldCompleteness   Float?
+  qualityScore        Float?
+  fieldSources        Json?
+  errorMessage        String?
+  rawText             String?
+  rawProviderResponse Json?
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceFile InvoiceFile   @relation(fields: [invoiceFileId], references: [id], onDelete: Cascade)
+  draft       InvoiceDraft?
+  events      InvoiceEvent[]
+
+  @@index([workspaceId, status])
+  @@index([workspaceId, provider])
+  @@index([invoiceFileId])
+  @@map("invoice_extraction_jobs")
+}
+
+model InvoiceDraft {
+  id                 String                 @id @default(cuid())
+  workspaceId        String
+  invoiceFileId      String
+  extractionJobId    String?                @unique
+  invoiceType        InvoiceType?
+  direction          InvoiceDirection?
+  invoiceCode        String?
+  invoiceNo          String?
+  issueDate          DateTime?
+  buyerName          String?
+  buyerTaxId         String?
+  sellerName         String?
+  sellerTaxId        String?
+  sellerClientId     String?
+  buyerClientId      String?
+  amountWithoutTax   Decimal?               @db.Decimal(12, 2)
+  taxAmount          Decimal?               @db.Decimal(12, 2)
+  totalAmount        Decimal?               @db.Decimal(12, 2)
+  itemsJson          Json?
+  warningsJson       Json?
+  duplicateStatus    InvoiceDuplicateStatus @default(NONE)
+  titleMatchStatus   String?
+  clientMatchStatus  ClientMatchStatus      @default(PENDING)
+  clientMatchData    Json?
+  status             InvoiceDraftStatus     @default(PENDING_CONFIRMATION)
+  confirmedInvoiceId String?                @unique
+  confirmedById      String?
+  confirmedAt        DateTime?
+  rejectedAt         DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  workspace        Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceFile      InvoiceFile           @relation(fields: [invoiceFileId], references: [id], onDelete: Cascade)
+  extractionJob    InvoiceExtractionJob? @relation(fields: [extractionJobId], references: [id], onDelete: SetNull)
+  sellerClient     Client?               @relation("InvoiceDraftSeller", fields: [sellerClientId], references: [id], onDelete: SetNull)
+  buyerClient      Client?               @relation("InvoiceDraftBuyer", fields: [buyerClientId], references: [id], onDelete: SetNull)
+  confirmedInvoice Invoice?              @relation("InvoiceSourceDraft", fields: [confirmedInvoiceId], references: [id], onDelete: SetNull)
+  confirmedBy      User?                 @relation("ConfirmedInvoiceDrafts", fields: [confirmedById], references: [id], onDelete: SetNull)
+  events           InvoiceEvent[]
+
+  @@index([workspaceId, status])
+  @@index([invoiceFileId])
+  @@index([clientMatchStatus])
+  @@index([sellerClientId])
+  @@index([buyerClientId])
+  @@index([confirmedById])
+  @@map("invoice_drafts")
+}
+
+model InvoiceEvent {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  invoiceFileId   String?
+  extractionJobId String?
+  invoiceDraftId  String?
+  invoiceId       String?
+  actorId         String?
+  eventType       InvoiceEventType
+  provider        String?
+  sourceType      String?
+  summary         String
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  workspace     Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoiceFile   InvoiceFile?          @relation(fields: [invoiceFileId], references: [id], onDelete: SetNull)
+  extractionJob InvoiceExtractionJob? @relation(fields: [extractionJobId], references: [id], onDelete: SetNull)
+  invoiceDraft  InvoiceDraft?         @relation(fields: [invoiceDraftId], references: [id], onDelete: SetNull)
+  invoice       Invoice?              @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  actor         User?                 @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, eventType])
+  @@index([invoiceFileId])
+  @@index([extractionJobId])
+  @@index([invoiceDraftId])
+  @@index([invoiceId])
+  @@index([actorId])
+  @@map("invoice_events")
+}
+
+// 客户匹配状态
+enum ClientMatchStatus {
+  PENDING // 待匹配
+  MATCHED // 已匹配 (自动或手动)
+  SUGGEST_CREATE // 建议创建新客户
+  SKIPPED // 用户跳过匹配
+}
+
+enum InvoiceType {
+  VAT_SPECIAL // 增值税专用发票
+  VAT_NORMAL // 增值税普通发票
+  VAT_ELECTRONIC // 电子普通发票
+  VAT_ROLL // 增值税卷式发票
+  RECEIPT // 收据
+  OTHER // 其他
+}
+
+enum InvoiceDirection {
+  INPUT // 进项发票 (收到的发票，可抵扣)
+  OUTPUT // 销项发票 (开出的发票)
+}
+
+enum InvoiceStatus {
+  PENDING // 待处理
+  VERIFIED // 已查验
+  CERTIFIED // 已认证 (进项专用)
+  DEDUCTED // 已抵扣 (进项专用)
+  MATCHED // 已匹配交易
+  VOIDED // 已作废
+}
+
+enum InvoiceExtractionStatus {
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+}
+
+enum InvoiceDraftStatus {
+  PENDING_CONFIRMATION
+  CONFIRMED
+  REJECTED
+}
+
+enum InvoiceDuplicateStatus {
+  NONE
+  POSSIBLE_DUPLICATE
+  CONFIRMED_DUPLICATE
+}
+
+enum InvoiceEventType {
+  UPLOADED
+  EXTRACTION_SUCCEEDED
+  EXTRACTION_FAILED
+  DRAFT_CREATED
+  DRAFT_CONFIRMED
+  DRAFT_REJECTED
+  CLIENT_MATCHED
+  PROJECT_BOUND
+  FINANCIAL_RECORD_CREATED
+}
+
+// ============================================
+// 历史财务数据 (Historical Financial Data)
+// ============================================
+
+model HistoricalFinancialData {
+  id          String @id @default(cuid())
+  workspaceId String
+
+  // 报表类型
+  reportType String // balance-sheet, income-statement, cashflow
+
+  // 期间信息
+  year    Int
+  month   Int? // 月度报表时填写
+  quarter Int? // 季度报表时填写
+
+  // 报表数据 (JSON格式存储各项目的值)
+  data Json // { [key: string]: { value: number, startValue?: number } }
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById String
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User      @relation(fields: [createdById], references: [id])
+
+  @@unique([workspaceId, reportType, year, month, quarter])
+  @@index([workspaceId, reportType])
+  @@index([workspaceId, year])
+  @@map("historical_financial_data")
+}
+
+// ============================================
+// 预算预警 (Budget Alerts)
+// ============================================
+
+model BudgetAlert {
+  id            String          @id @default(cuid())
+  projectId     String
+  alertType     BudgetAlertType // 预警类型
+  threshold     Float // 触发阈值 (0.8, 0.9, 1.0)
+  actualValue   Float // 触发时的实际使用率
+  triggeredAt   DateTime        @default(now())
+  dismissed     Boolean         @default(false)
+  dismissedAt   DateTime?
+  dismissedById String?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, dismissed])
+  @@index([triggeredAt])
+  @@map("budget_alerts")
+}
+
+enum BudgetAlertType {
+  WARNING_80 // 使用率达到80%
+  WARNING_90 // 使用率达到90%
+  EXCEEDED // 超出预算
+}
